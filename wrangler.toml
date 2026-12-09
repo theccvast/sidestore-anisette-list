@@ -1,0 +1,16 @@
+name = "sidestore-anisette-list"
+main = "src/index.js"
+compatibility_date = "2026-12-09"
+workers_dev = true
+keep_vars = true
+
+# No account-specific resource IDs or private variable defaults.
+[[kv_namespaces]]
+binding = "ANISETTE_KV"
+
+[triggers]
+crons = ["0 */6 * * *"]
+
+# Request URLs contain a bearer password; do not persist invocation logs.
+[observability]
+enabled = false
