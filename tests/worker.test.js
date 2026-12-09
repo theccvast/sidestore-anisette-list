@@ -69,7 +69,7 @@ test('cold initialization fetches and saves only public upstream data; later req
   assert.match(r.headers.get('cache-control'), /no-store/);
   assert.equal(r.headers.get('content-type'), 'application/json; charset=utf-8');
   const body = await r.text();
-  assert.match(body, /^\\{\\n  \\"servers\\": \\[\\n/);
+  assert.match(body, /^\{\n  "servers": \[\n/);
   assert.deepEqual(JSON.parse(body), { servers: [...official.servers, privateEntry] });
   assert.ok(!f.state().includes(privateEntry.address));
   assert.ok(!f.state().includes('"cache"'));
