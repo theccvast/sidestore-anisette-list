@@ -157,7 +157,9 @@ Cloudflare 单个变量限制为 5 KB，压缩 JSON 可以节省空间。假设�
 | 显示 Hello World | 检查访问域名和当前生效的部署版本 |
 | 返回 404 | 确认 PATH_SECRET 已保存并部署、大小写正确、完整路径包含 /servers.json；未设置密码或路径错误时属于正常行为 |
 | 503：Invalid CUSTOM_SERVERS configuration | 检查 JSON 与条目字段，修改变量并部署 |
-| 503：Server list unavailable | 检查 KV 绑定、额度、官方服务可达性 |
+| 503：Server list unavailable: KV_BINDING_MISSING | 确认当前生效的 Worker 绑定了名为 ANISETTE_KV 的 KV 命名空间 |
+| 503：Server list unavailable: KV_READ_FAILED / KV_INVALID_SNAPSHOT | 检查绑定的命名空间、额度及 upstream 数据 |
+| 503：Server list unavailable: UPSTREAM_FETCH_FAILED / UPSTREAM_HTTP_... / UPSTREAM_INVALID_RESPONSE | 检查官方列表连接、HTTP 状态或响应数据是否合法 |
 | 重新部署后变量丢失 | 检查实际 Worker、运行时变量名称及类型、部署版本及 keep_vars = true；勿在 Wrangler 中设置私人默认值 |
 | KV 未创建或缺少绑定 | A–C 检查 Wrangler 版本及部署权限；D 需手动创建并绑定 ANISETTE_KV |
 | 官方列表不更新 | 控制台粘贴部署需确认已手动添加 Cron，再检查执行状态及 KV 中 upstream 的更新时间 |
@@ -165,7 +167,7 @@ Cloudflare 单个变量限制为 5 KB，压缩 JSON 可以节省空间。假设�
 
 ## 开发与验证
 
-Node.js 22+。执行 `npm install`、`npm test` 和 `npx wrangler deploy --dry-run`。本地调试可使用 `npm run dev`，将测试变量放入被 Git 忽略的 `.dev.vars` 文件，切勿提交真实值。自动测试使用模拟上游与 KV；dry-run 不代表真实线上部署成功。
+Node.js 22+。执行 `npm install`、`npm test` 和 `npx wrangler deploy --dry-run`。本地调试可使用 `npm run dev`，将测试变量放入被 Git 忽略的 `.dev.vars` 文件，切勿提交真实值。单元测试使用模拟上游与 KV；npm install 后可执行 `node scripts/runtime-smoke.mjs`，通过本地 workerd 运行时、模拟上游与真实本地 KV 进行验证。两种测试均不部署至 Cloudflare；dry-run 不代表真实线上部署成功。
 
 官方参考：[一键部署](https://developers.cloudflare.com/workers/platform/deploy-buttons/)、[Wrangler 配置](https://developers.cloudflare.com/workers/wrangler/configuration/)、[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)。
 

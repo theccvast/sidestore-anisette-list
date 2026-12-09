@@ -16,4 +16,5 @@ jobs:
           node-version: 22
       - run: npm test
       - run: npm install --no-package-lock
+      - run: node scripts/runtime-smoke.mjs
       - run: npx wrangler deploy --dry-run --outdir dist

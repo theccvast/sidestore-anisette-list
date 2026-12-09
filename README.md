@@ -157,7 +157,9 @@ The list password is a bearer secret, not account authentication. Anyone with th
 | Hello World | Check the domain and active deployed version. |
 | 404 | Set and activate `PATH_SECRET`; use the exact case-sensitive URL with `/servers.json`. Unconfigured or wrong paths always return 404. |
 | 503: Invalid CUSTOM_SERVERS configuration | Correct the JSON and entry fields, then deploy the runtime change. |
-| 503: Server list unavailable | Check the KV binding, quotas, and upstream availability. |
+| 503: Server list unavailable: KV_BINDING_MISSING | Check that the active Worker has a KV binding named ANISETTE_KV. |
+| 503: Server list unavailable: KV_READ_FAILED / KV_INVALID_SNAPSHOT | Check the bound namespace, quotas and stored upstream value. |
+| 503: Server list unavailable: UPSTREAM_FETCH_FAILED / UPSTREAM_HTTP_... / UPSTREAM_INVALID_RESPONSE | Check official upstream connectivity, HTTP status and response validity. |
 | Variables disappear after code deployment | Confirm the correct Worker and active version, runtime variable names/types, and `keep_vars = true`. Do not define private defaults in Wrangler. |
 | KV not created / missing binding | For A–C, check Wrangler and permissions; for D, manually create and bind a namespace as ANISETTE_KV. |
 | List not updating | For dashboard-only deployments, ensure the Cron was added manually. Inspect the Cron trigger and KV `upstream` value's timestamp. Check the scheduled execution status and upstream availability. |
@@ -165,7 +167,7 @@ The list password is a bearer secret, not account authentication. Anyone with th
 
 ## Development
 
-Node.js 22+. Run `npm install`, `npm test`, and `npx wrangler deploy --dry-run`. For local testing use `npm run dev`; put local test variables in an ignored `.dev.vars` file and never commit real values. Tests use mock upstream/KV and do not deploy a Worker. A dry run does not prove live Cloudflare deployment.
+Node.js 22+. Run `npm install`, `npm test`, and `npx wrangler deploy --dry-run`. For local testing use `npm run dev`; put local test variables in an ignored `.dev.vars` file and never commit real values. Unit tests mock upstream/KV. Run `node scripts/runtime-smoke.mjs` after npm install for a local workerd test with a simulated upstream and actual local KV. Neither test deploys to Cloudflare. A dry run does not prove live Cloudflare deployment.
 
 References: [Deploy buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/), [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/).
 

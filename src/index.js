@@ -2,6 +2,10 @@ const UPSTREAM = 'https://servers.sidestore.io/servers.json';
 const SNAPSHOT_KEY = 'upstream';
 const MAX_UPSTREAM_BYTES = 2 * 1024 * 1024;
 
+// Only fixed, non-sensitive error codes are returned to authorized callers.
+class ListError extends Error {}
+const reason = error => error instanceof ListError ? error.message : 'INTERNAL_ERROR';
+
 const headers = {
   'Cache-Control': 'private, no-store',
   'X-Content-Type-Options': 'nosniff',
@@ -76,14 +80,25 @@ async function readBoundedBody(result) {
 }
 
 async function download() {
-  const result = await fetch(UPSTREAM, {
-    headers: { Accept: 'application/json', 'User-Agent': 'sidestore-anisette-list/1.0' },
-    signal: AbortSignal.timeout(15000),
-    redirect: 'error',
-    cache: 'no-store',
-  });
-  if (!result.ok) throw new Error('Upstream unavailable');
-  return validateList(JSON.parse(await readBoundedBody(result)));
+  let result;
+  try {
+    result = await fetch(UPSTREAM, {
+      headers: { Accept: 'application/json', 'User-Agent': 'sidestore-anisette-list/1.0' },
+      signal: AbortSignal.timeout(15000),
+      // 'error' requires a newer compatibility date or flag in workerd.
+      // No private headers or incoming request data are sent upstream.
+      redirect: 'follow',
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ListError('UPSTREAM_FETCH_FAILED');
+  }
+  if (!result.ok) throw new ListError('UPSTREAM_HTTP_' + result.status);
+  try {
+    return validateList(JSON.parse(await readBoundedBody(result)));
+  } catch {
+    throw new ListError('UPSTREAM_INVALID_RESPONSE');
+  }
 }
 
 async function saveSnapshot(kv, list) {
@@ -91,13 +106,16 @@ async function saveSnapshot(kv, list) {
 }
 
 async function loadSnapshot(kv) {
-  const value = await kv.get(SNAPSHOT_KEY, 'json');
+  let value;
+  try { value = await kv.get(SNAPSHOT_KEY, 'json'); }
+  catch { throw new ListError('KV_READ_FAILED'); }
   if (value === null) return null;
-  return validateList(value.list);
+  try { return validateList(value.list); }
+  catch { throw new ListError('KV_INVALID_SNAPSHOT'); }
 }
 
 async function getUpstream(kv) {
-  if (!kv) throw new Error('Missing KV binding');
+  if (!kv || typeof kv.get !== 'function' || typeof kv.put !== 'function') throw new ListError('KV_BINDING_MISSING');
   const cached = await loadSnapshot(kv);
   if (cached) return cached;
   const list = await download();
@@ -115,18 +133,21 @@ export default {
     try {
       const upstream = await getUpstream(env.ANISETTE_KV);
       return response(JSON.stringify(merge(upstream, custom)), 200, true);
-    } catch {
-      return response('Server list unavailable', 503);
+    } catch (error) {
+      return response('Server list unavailable: ' + reason(error), 503);
     }
   },
   async scheduled(_controller, env) {
     // No secrets or private URLs are read or logged during synchronization.
     try {
+      const kv = env.ANISETTE_KV;
+      if (!kv || typeof kv.put !== 'function') throw new ListError('KV_BINDING_MISSING');
       const list = await download();
-      await saveSnapshot(env.ANISETTE_KV, list);
-    } catch {
+      try { await saveSnapshot(kv, list); }
+      catch { throw new ListError('KV_WRITE_FAILED'); }
+    } catch (error) {
       // No deletion/expiration: a failed update leaves the last good snapshot intact.
-      throw new Error('Official server list synchronization failed');
+      throw new Error('Official server list synchronization failed: ' + reason(error));
     }
   },
 };

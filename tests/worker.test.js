@@ -12,7 +12,8 @@ const snapshot = list => JSON.stringify({ updatedAt: '2026-12-09T00:00:00Z', lis
 function fixture(t, { cached = null, secret = 'ABC', custom, upstream = official, failure = false, writeFailure = false, readFailure = false } = {}) {
   let state = cached === null ? null : snapshot(cached);
   const calls = { fetch: 0, get: 0, put: 0 };
-  t.mock.method(globalThis, 'fetch', async (url) => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.redirect, 'follow');
     calls.fetch++;
     assert.equal(url, 'https://servers.sidestore.io/servers.json');
     return failure ? new Response('offline', { status: 503 }) : Response.json(upstream);
@@ -135,7 +136,22 @@ test('successful cold fetch can serve even if KV write fails', async t => {
 
 test('missing binding or KV read failure returns generic 503', async t => {
   const f = fixture(t, { readFailure: true });
-  assert.equal((await f.request()).status, 503);
+  const failed = await f.request();
+  assert.equal(failed.status, 503);
+  assert.equal(await failed.text(), 'Server list unavailable: KV_READ_FAILED');
   delete f.env.ANISETTE_KV;
-  assert.equal((await f.request()).status, 503);
+  const missing = await f.request();
+  assert.equal(missing.status, 503);
+  assert.equal(await missing.text(), 'Server list unavailable: KV_BINDING_MISSING');
+});
+
+test('authorized upstream errors report safe diagnostic codes', async t => {
+  const f = fixture(t, { failure: true });
+  const failed = await f.request();
+  assert.equal(failed.status, 503);
+  assert.equal(await failed.text(), 'Server list unavailable: UPSTREAM_HTTP_503');
+  globalThis.fetch.mock.mockImplementation(async () => { throw new Error('private details'); });
+  assert.equal(await (await f.request()).text(), 'Server list unavailable: UPSTREAM_FETCH_FAILED');
+  globalThis.fetch.mock.mockImplementation(async () => Response.json({ servers: [] }));
+  assert.equal(await (await f.request()).text(), 'Server list unavailable: UPSTREAM_INVALID_RESPONSE');
 });
