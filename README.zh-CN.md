@@ -6,15 +6,96 @@
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/theccvast/sidestore-anisette-list)
 
-## 快速部署
+## 选择部署方式
 
-1. 点击上方部署按钮，登录 Cloudflare 并授权 GitHub。Cloudflare 会在你的账户中创建仓库副本、配置 KV 并部署 Worker，不需要手动 Fork。副本不会自动跟随本项目的代码更新。
-2. 进入已部署 Worker 的 **Settings（设置）→ Variables and Secrets（变量和密钥）**，配置下面的运行时变量并部署生效。不要设置在构建环境变量中。运行时不需要 GitHub Token 或 Cloudflare API Token。
-3. 使用自己的域名和密码访问 `https://YOUR-WORKER-DOMAIN/PATH_SECRET/servers.json`，然后将完整地址填入 SideStore 的 Anisette **服务器列表 URL** 配置中并刷新列表。
+四种方式运行的是**同一份 Worker 程序**，任选一种即可。部署完成后统一进行[运行时配置](#运行时配置)和[验证与使用](#验证与使用)。
 
-首次部署不要求提前设置密码。没有设置密码时，所有 HTTP 请求均返回 404，不公开列表。
+| 方式 | 是否需要自己的远程 Git 仓库 | KV / Cron | 程序升级 |
+| --- | --- | --- | --- |
+| [A. 一键部署](#a-一键部署) | 自动创建副本 | 自动配置 | 更新自己的副本 |
+| [B. Fork / 已有仓库](#b-fork--已有仓库) | 需要，已有仓库可直接复用 | 自动配置 | 同步并提交代码 |
+| [C. Wrangler 命令行](#c-wrangler-命令行) | 不需要 | 自动配置 | 更新本地代码后部署 |
+| [D. 控制台粘贴源码](#d-控制台粘贴源码) | 不需要 | 首次手动配置 | 替换控制台源码 |
 
-### 运行时配置
+所有方式都需要具备创建 Worker 和 KV 权限的 Cloudflare 账户。正常使用不需要付费计划、GitHub Token 或运行时 Cloudflare API Token。首次部署不要求提前设置密码；未启用非空密码时，所有 HTTP 请求均返回 404。
+
+### A. 一键部署
+
+1. 点击上方 Deploy to Cloudflare 按钮，登录 Cloudflare 并授权 GitHub（如提供 GitLab 选项也可选择）。
+2. 选择账户、仓库名称和 Worker 名称。Cloudflare 会**在你的账户中额外创建一份 Git 仓库副本**，连接 Workers Builds 并配置资源。这不是直接从原始公开仓库安装。
+3. 完成部署后，确认 Worker 存在名为 `ANISETTE_KV` 的 KV 绑定及每六小时执行的 Cron。
+4. 继续[运行时配置](#运行时配置)。
+
+原项目以后更新代码，不会自动同步到你的仓库副本；官方服务器列表仍会独立自动更新，不需要 Git 提交。如果不希望创建额外 Git 仓库，请选择 C 或 D。
+
+### B. Fork / 已有仓库
+
+1. 将本仓库 Fork 到自己的 GitHub 账户，或者使用已有的项目仓库（原仓库所有者不需要 Fork）。
+2. 进入 Cloudflare Workers & Pages，通过导入 Git 仓库创建应用，授权 Cloudflare 访问相应仓库。选择 **Workers**，不要选择 Pages。
+3. 使用下列部署参数：
+
+| 配置项 | 值 |
+| --- | --- |
+| Worker 名称 | `sidestore-anisette-list` |
+| 生产分支 | `main` |
+| 构建目录 | 默认（仓库根目录） |
+| Build Command | 留空 |
+| Deploy Command | `npx wrangler deploy` |
+
+如果想使用不同的 Worker 名称，必须在部署前将自己仓库根目录 `wrangler.toml` 中的 `name` 修改为实际 Worker 名称。GitHub 仓库名及自定义域名不需要与其一致。
+
+4. 部署成功后检查 KV 绑定和 Cron，继续[运行时配置](#运行时配置)。
+
+后续程序升级时，审阅并同步上游代码到自己的仓库，再提交至生产分支。保留原 Worker 名称及账户专属的 KV ID。Git 提交可触发 Workers Builds；日常服务器列表同步不触发构建。
+
+### C. Wrangler 命令行
+
+不需要远程 Git 仓库、Fork 或连接 Workers Builds。电脑需安装 Git、Node.js 22 或以上版本（包含 npm），然后执行：
+
+```sh
+git clone https://github.com/theccvast/sidestore-anisette-list.git
+cd sidestore-anisette-list
+npm install
+npx wrangler login
+npx wrangler deploy
+```
+
+登录命令会打开浏览器进行 Cloudflare 授权；如有多个账户，选择正确账户。若使用已有 Worker 或自定义名称，先修改根目录 `wrangler.toml` 的 `name`，确保指向目标 Worker，不要误覆盖其他服务。
+
+Wrangler 根据配置文件自动创建并绑定 KV、设置 Cron，可能将新 KV ID 写回本地配置文件。保留此 ID 和 Worker 名称供后续部署复用。然后在 Cloudflare 控制台完成[运行时配置](#运行时配置)。
+
+程序升级时，先保护本地配置改动，再审阅和更新上游源码（可使用 Git），重新执行 `npm install` 与 `npx wrangler deploy`。遇到配置冲突时保留自己的名称和已有 KV ID，不要每次升级都新建 KV。
+
+### D. 控制台粘贴源码
+
+不需要 GitHub 账户、远程仓库、命令行或本地 Node.js。由于直接复制 JavaScript **不会应用 wrangler.toml**，首次需要手动创建并绑定 KV、设置 Cron。
+
+1. 进入 Cloudflare Workers & Pages，选择 **Hello World** 模板创建 Worker，自行设置名称并部署。
+2. 打开 [src/index.js 原始源码](https://raw.githubusercontent.com/theccvast/sidestore-anisette-list/main/src/index.js)，复制**完整 JavaScript 源码**（不是 GitHub 网页 HTML）。打开 Worker 的 **Edit code（编辑代码）**，完整替换示例代码，保留 ES Module 格式（`export default`），点击 **Deploy（部署）**，而不是仅保存。
+3. 在 Worker 的兼容性设置中，将 Compatibility Date 设为 `2026-12-09` 或之后的日期。在 Observability（可观测性）中关闭持久化请求/调用日志，因为访问 URL 含密码。保留 workers.dev 域名或配置自己的 HTTPS 域名。
+4. 在 Cloudflare 账户的 **Storage & databases → KV（Workers KV）** 中新建命名空间，例如 `sidestore-anisette-list`。回到 Worker，进入 **Bindings → Add binding → KV namespace**（部分界面位于 Settings → Bindings），将变量/绑定名称填写为 **`ANISETTE_KV`**，选择刚创建的命名空间，保存并部署生效。命名空间显示名称可自定义，绑定名称必须完全一致。无需手动创建 Key。
+5. 在 Worker 的 **Settings → Triggers → Cron Triggers**（部分界面称 Trigger Events）中添加自定义 Cron 表达式 `0 */6 * * *` 并保存。执行时间为 UTC 00:00、06:00、12:00、18:00（UTC+8：08:00、14:00、20:00、02:00）。新增定时任务可能需要一定传播时间。
+6. 继续[运行时配置](#运行时配置)，并检查代码版本、KV 绑定和变量是否已生效。
+
+后续升级只需将最新版完整源码替换到原 Worker 的编辑器并部署，继续使用原有 KV、绑定、Cron、域名和密钥。部署后复查配置，并留意新版是否新增配置要求。除非计划切换部署方式，否则不要为此 Worker 再连接 Workers Builds。
+
+### 自动创建 KV（方式 A–C）
+
+package.json 固定 Wrangler 4.172.1。部署身份具有资源创建权限时，可直接通过 `ANISETTE_KV` 绑定自动创建 KV，无需预先填写 ID。不要把自己的 KV ID 写入原始公开模板。如果自动创建失败，可手动创建 KV，并在**自己的部署配置**中填写 ID：
+
+```toml
+[[kv_namespaces]]
+binding = "ANISETTE_KV"
+id = "YOUR_KV_NAMESPACE_ID"
+```
+
+后续部署复用同一个绑定和命名空间。Git 集成部署的自动资源 ID 可保存在 Cloudflare，CLI 则可能写回本地文件。迁移已有 Worker 时，匹配原名称，保留域名、已有运行时变量及目标 KV 命名空间，验证新部署成功后再关闭旧同步工作流。新建 Worker 不会自动继承旧域名。
+
+官方参考：[一键部署](https://developers.cloudflare.com/workers/platform/deploy-buttons/)、[Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)、[KV 配置](https://developers.cloudflare.com/kv/get-started/)、[Cron 定时触发](https://developers.cloudflare.com/workers/configuration/cron-triggers/)、[Wrangler 配置](https://developers.cloudflare.com/workers/wrangler/configuration/)。
+
+## 运行时配置
+
+进入已部署 Worker 的 **Settings（设置）→ Variables and Secrets（变量和密钥）**，添加以下运行时密钥，然后部署生效。不要将真实值写入 Git、源码或构建环境变量。
 
 | 名称 | 类型 | 是否必需 | 说明 |
 | --- | --- | --- | --- |
@@ -36,23 +117,15 @@
 
 Cloudflare 单个变量限制为 5 KB，压缩 JSON 可以节省空间。假设密码为 `ABC`，访问路径即为 `/ABC/servers.json`。短密码可以正常运行，但容易被猜中，实际使用建议设置较长的随机密码。特殊字符须按单个 URL 路径段编码；避免使用可能被代理或浏览器规范化的斜杠、反斜杠和纯点号密码。路径末尾不要添加斜杠。
 
-### 手动连接 GitHub 仓库
+## 验证与使用
 
-选择 **Workers**，而非 Pages。导入自己的仓库或模板副本。
+1. 确认 `ANISETTE_KV` 已绑定、Cron 已配置；新建的 KV 无需提前填写数据。
+2. 访问 Worker 根地址或错误密码路径，应返回 404。
+3. 设置非空 `PATH_SECRET` 并部署生效后，使用实际域名和密码访问 `https://YOUR-WORKER-DOMAIN/PATH_SECRET/servers.json`。若 KV 为空，首次有效请求会尝试获取官方列表。正常应返回 HTTP 200 及包含非空 `servers` 数组的 JSON。
+4. 如果配置了 `CUSTOM_SERVERS`，检查私人条目是否出现、同地址条目是否按规则覆盖。不要公开完整 URL 或响应内容。
+5. 将完整 URL 填入 SideStore 的 Anisette **服务器列表 URL** 配置并刷新列表，而不是填入单个认证服务器的地址栏。
 
-| 配置项 | 值 |
-| --- | --- |
-| Worker 名称 | `sidestore-anisette-list`（其他名称须修改自己副本中 `wrangler.toml` 的 `name`） |
-| 生产分支 | `main` |
-| 构建目录 | 默认（仓库根目录） |
-| Build Command | 留空 |
-| Deploy Command | `npx wrangler deploy` |
-
-package.json 固定 Wrangler 4.172.1，支持自动创建 KV。模板中不写入账户专属 KV ID。部署身份需有创建 KV 的权限。若自动创建不可用，可手动创建命名空间，在**自己的部署副本**中为 `ANISETTE_KV` 填入 ID。
-
-一键部署可能将资源 ID、名称写入新副本；直接 Git 部署的自动绑定 ID 可以保存在 Cloudflare。不要将运行时私人变量提交到仓库。
-
-迁移已有 Worker 时，先在部署副本中匹配原 Worker 名称、保留原域名，检查运行时变量并部署新 KV 绑定。确认新部署可用后再停止旧同步工作流。新建一键部署的 Worker 不会自动继承旧域名。
+程序升级后复查原访问地址、密钥与 KV 绑定；下一次 Cron 执行后检查 KV 中 `upstream` 的更新时间及定时执行状态。仅通过 dry-run 不代表线上部署成功。
 
 ## 同步与存储
 
@@ -69,7 +142,7 @@ package.json 固定 Wrangler 4.172.1，支持自动创建 KV。模板中不写�
 
 面向 Cloudflare 免费计划：每日四次计划 KV 写入，正常每次有效访问一次 KV 读取，另有初始化和重试。参见 [KV 定价](https://developers.cloudflare.com/kv/platform/pricing/)及 [Workers 限制](https://developers.cloudflare.com/workers/platform/limits/)。免费额度为账户共享，超出额度可能导致操作失败。KV 最终一致，官方列表更新可能有短暂传播延迟。
 
-固定路径密码不是账户认证。知道完整 URL 的人可以访问列表；本 Worker 不保护列表中的实际 Anisette 服务器。使用 HTTPS，响应禁止缓存。默认关闭请求日志的持久化观测，因为 URL 中含密码；也不要在实时日志、浏览器历史、第三方反代日志中公开完整地址。私人配置只应存放在自己的 Cloudflare 运行时环境中。
+固定路径密码不是账户认证。知道完整 URL 的人可以访问列表；本 Worker 不保护列表中的实际 Anisette 服务器。使用 HTTPS，响应禁止缓存。Wrangler 配置默认关闭请求日志的持久化观测；控制台粘贴部署需手动关闭，因为 URL 中含密码；也不要在实时日志、浏览器历史、第三方反代日志中公开完整地址。私人配置只应存放在自己的 Cloudflare 运行时环境中。
 
 ## 故障排查
 
@@ -82,8 +155,8 @@ package.json 固定 Wrangler 4.172.1，支持自动创建 KV。模板中不写�
 | 503：Invalid CUSTOM_SERVERS configuration | 检查 JSON 与条目字段，修改变量并部署 |
 | 503：Server list unavailable | 检查 KV 绑定、额度、官方服务可达性 |
 | 重新部署后变量丢失 | 检查实际 Worker、运行时 Secret 类型、部署版本及 keep_vars = true；勿在 Wrangler 中设置私人默认值 |
-| KV 未创建 | 检查 Wrangler 版本、部署权限与 Bindings |
-| 官方列表不更新 | 检查 Cron、执行状态以及 KV 中 upstream 的更新时间 |
+| KV 未创建或缺少绑定 | A–C 检查 Wrangler 版本及部署权限；D 需手动创建并绑定 ANISETTE_KV |
+| 官方列表不更新 | 控制台粘贴部署需确认已手动添加 Cron，再检查执行状态及 KV 中 upstream 的更新时间 |
 | SideStore 登录失败 | 单独测试实际 Anisette 服务；列表正确不代表 Apple 认证成功 |
 
 ## 开发与验证

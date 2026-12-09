@@ -6,15 +6,96 @@ A self-hosted Anisette server list for SideStore, powered by Cloudflare Workers.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/theccvast/sidestore-anisette-list)
 
-## Quick start
+## Choose a deployment method
 
-1. Click the deployment button, sign in to Cloudflare and authorize GitHub. Cloudflare creates a repository copy in your account, provisions a KV namespace, and deploys the Worker. The new repository is your own copy; future code updates do not automatically follow this source repository.
-2. In the deployed Worker's **Settings → Variables and Secrets**, add the runtime secrets below and deploy the configuration changes. Do not use build-time environment variables. No GitHub token or Cloudflare API token is needed at runtime.
-3. Open `https://YOUR-WORKER-DOMAIN/PATH_SECRET/servers.json` with your real domain and password, then configure that complete URL as the Anisette **server-list URL** in SideStore and refresh the list.
+All four methods run the **same Worker**. Choose only one; after deployment, follow [runtime configuration](#runtime-configuration) and [verify and use](#verify-and-use).
 
-The first deployment does not require a password. Until one is configured, every HTTP request returns 404. No private data is exposed.
+| Method | Your own remote Git repository | KV and Cron setup | Code upgrades |
+| --- | --- | --- | --- |
+| [A. One-click deployment](#a-one-click-deployment) | Created automatically | Automatic | Update your copy |
+| [B. Fork / existing repository](#b-fork--existing-repository) | Required; reuse your existing repo or fork | Automatic | Sync/push changes |
+| [C. Wrangler CLI](#c-wrangler-cli) | Not required | Automatic | Deploy updated local code |
+| [D. Paste source in dashboard](#d-paste-source-in-dashboard) | Not required | Manual, once | Replace source in dashboard |
 
-### Runtime configuration
+A Cloudflare account with permission to create Workers and KV namespaces is required. No paid plan, GitHub token or runtime Cloudflare API token is required for normal use. The first deployment does not require a password; until a nonempty password is activated, all HTTP requests return 404.
+
+### A. One-click deployment
+
+1. Click the Deploy to Cloudflare button above, sign in and authorize GitHub (or GitLab if offered).
+2. Choose the account, repository name and Worker name. Cloudflare **creates a separate Git repository in your account**, connects it to Workers Builds and configures resources. This is not a direct installation from the original repository.
+3. Complete deployment. Check the Worker has a KV binding named `ANISETTE_KV` and a six-hour Cron Trigger.
+4. Continue to [runtime configuration](#runtime-configuration).
+
+Future upstream code updates do not automatically propagate to the repository copy. The list itself updates automatically without any Git commits. If you do not want an extra Git repository, choose C or D instead.
+
+### B. Fork / existing repository
+
+1. Fork this repository into your own GitHub account, or reuse a repository you already own (the original repository owner does not need to fork).
+2. In Cloudflare Workers & Pages, create an application by importing a Git repository. Authorize Cloudflare's Git integration for that repository. Select **Workers**, not Pages.
+3. Use these settings:
+
+| Setting | Value |
+| --- | --- |
+| Worker name | `sidestore-anisette-list` |
+| Production branch | `main` |
+| Root directory | Default / repository root |
+| Build command | Leave blank |
+| Deploy command | `npx wrangler deploy` |
+
+If you want a different Worker name, change `name` in your own repository's root `wrangler.toml` to the exact Worker name **before** deploying. The Git repository name and custom domain do not have to match it.
+
+4. Deploy, verify the KV binding and Cron Trigger, then continue to [runtime configuration](#runtime-configuration).
+
+For future code upgrades, review/sync upstream changes into your fork or existing deployment repository and push to its production branch. Keep your Worker name and any account-specific binding IDs. A successful push can trigger Workers Builds; routine list synchronization does not trigger Git builds.
+
+### C. Wrangler CLI
+
+No remote repository, Fork, or Workers Builds connection is needed. Install Git and Node.js 22 or later (including npm), then run locally:
+
+```sh
+git clone https://github.com/theccvast/sidestore-anisette-list.git
+cd sidestore-anisette-list
+npm install
+npx wrangler login
+npx wrangler deploy
+```
+
+The login opens Cloudflare authorization in your browser. Select the intended Cloudflare account if prompted. If deploying to an existing Worker or choosing a different name, edit the root `wrangler.toml` first to match the intended Worker exactly; do not accidentally overwrite an unrelated Worker.
+
+Wrangler creates/binds KV and configures Cron from the file. It may write the generated KV ID back to the local configuration. Keep that ID and the chosen Worker name for subsequent deployments. Continue to [runtime configuration](#runtime-configuration) in the dashboard.
+
+For code upgrades, review upstream changes and update the local source (for example with Git after safeguarding local configuration edits), then run `npm install` and `npx wrangler deploy` again. Resolve any configuration conflicts rather than discarding your existing name or KV ID. Do not create a new namespace for each upgrade.
+
+### D. Paste source in dashboard
+
+No Git account, remote repository, terminal or local Node.js installation is required. This method requires a one-time manual KV binding and Cron setup because copying JavaScript does **not** apply `wrangler.toml`.
+
+1. In Cloudflare Workers & Pages, create a Worker with the **Hello World** template, choose your Worker name and deploy.
+2. Open [src/index.js (raw source)](https://raw.githubusercontent.com/theccvast/sidestore-anisette-list/main/src/index.js), copy the **entire JavaScript file** (not the GitHub HTML page), open the Worker's **Edit code** editor and replace the complete example script. Keep it in ES module format (`export default`). Select **Deploy**, not just Save.
+3. Under the Worker's compatibility settings, use a compatibility date of `2026-12-09` or later. Turn off persisted request/invocation logging under Observability, since URLs contain a password. Keep the workers.dev domain enabled or configure your own HTTPS domain.
+4. In the Cloudflare account's **Storage & databases → KV (Workers KV)**, create a namespace, for example `sidestore-anisette-list`. In the Worker, open **Bindings → Add binding → KV namespace** (in some dashboard layouts, Settings → Bindings). Set the variable/binding name to exactly `ANISETTE_KV`, select the namespace you just created, and save/deploy the change. The namespace display name is arbitrary; the binding name is not. Do not create any keys manually.
+5. In the Worker, open **Settings → Triggers → Cron Triggers** (or Trigger Events), add the custom schedule `0 */6 * * *`, and save. It runs at 00:00, 06:00, 12:00 and 18:00 UTC. New triggers can take time to propagate.
+6. Continue to [runtime configuration](#runtime-configuration). Verify that the new version, binding and secrets are active.
+
+For upgrades, copy the latest complete source into the same Worker's editor and deploy. Retain the existing KV namespace, binding, Cron, domain and secrets; check the configuration after deployment. Review release changes for any new configuration requirements. Do not connect Workers Builds to this manually managed Worker unless you intend to switch deployment methods.
+
+### Automatic KV provisioning (A–C)
+
+Wrangler 4.172.1 is pinned in package.json. With sufficient resource-creation permission, automatic provisioning uses the `ANISETTE_KV` binding without a prefilled ID. Do not add your account-specific KV ID to the original template. If automatic provisioning fails, create a KV namespace and add its ID under the binding in **your own** configuration:
+
+```toml
+[[kv_namespaces]]
+binding = "ANISETTE_KV"
+id = "YOUR_KV_NAMESPACE_ID"
+```
+
+Reuse an existing binding/namespace on future deployments. The dashboard can retain auto-provisioned IDs for Git deployments; CLI can write IDs back locally. If migrating an existing Worker, match its name and preserve its domain, existing runtime secrets and intended KV namespace. Disable any old synchronization workflow only after the new deployment is verified. A newly created Worker will not inherit an old domain.
+
+Official instructions: [Deploy buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), [KV setup](https://developers.cloudflare.com/kv/get-started/), [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/), [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/).
+
+## Runtime configuration
+
+In the deployed Worker's **Settings → Variables and Secrets**, configure the following runtime secrets, then deploy the changes. Do not put real values into Git, source code, or build-time variables.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -36,23 +117,15 @@ The `address` is the base URL of a working Anisette server, not a server-list UR
 
 Cloudflare limits each variable to 5 KB. A compact JSON value saves space. For example, a password of `ABC` maps to `/ABC/servers.json`. A short password works but is easily guessed; choose a long random value for real use. URL-encode special characters as one path segment; avoid slash, backslash, and dot-only passwords that proxies or browsers may normalize. Do not add a trailing slash.
 
-### Manual Git-based deployment
+## Verify and use
 
-Use **Workers**, not Pages. Import your own repository or copy of this template.
+1. Confirm `ANISETTE_KV` is bound and the Cron Trigger is present. A newly created namespace should be empty.
+2. Visit the Worker root or an incorrect password path; the response must be 404.
+3. Set a nonempty `PATH_SECRET`, deploy it, and open `https://YOUR-WORKER-DOMAIN/PATH_SECRET/servers.json` using the actual domain and password. The first authorized request fetches the official list if necessary. Expect HTTP 200 and a JSON object containing a nonempty `servers` array.
+4. If using `CUSTOM_SERVERS`, check that your entries appear and exact-address duplicates are replaced. Do not share the resulting JSON or complete URL publicly.
+5. Enter the complete URL in SideStore's Anisette **server-list URL** configuration and refresh the list. This is not the URL of an individual Anisette authentication server.
 
-| Setting | Value |
-| --- | --- |
-| Worker name | `sidestore-anisette-list` (or edit `name` in your own `wrangler.toml` to match your Worker) |
-| Production branch | `main` |
-| Root directory | Default, repository root |
-| Build command | Leave blank |
-| Deploy command | `npx wrangler deploy` |
-
-Wrangler 4.172.1 is pinned in package.json. It supports automatic KV provisioning; do not put an account-specific KV ID in the source template. The deployment identity must have KV creation permissions. If provisioning is unavailable, create a KV namespace manually and configure its ID in **your own deployment copy** under the `ANISETTE_KV` binding.
-
-The Deploy button may write resource IDs/name into the new copy; direct Git-based deployment can keep auto-provisioned IDs in Cloudflare. Do not publish your runtime secrets.
-
-For an existing Worker (including a migration from an older list service), match the existing Worker name in the deployment copy, retain the domain, check the runtime secrets, and add the new KV binding via deployment. Disable the old data synchronization workflow only after verifying the new deployment. A new one-click Worker does not automatically inherit the old domain.
+After a code upgrade, recheck the URL, original secrets and KV binding. After the next Cron execution, verify the `upstream` key's timestamp and scheduled execution status. A dry-run alone does not establish that the live deployment works.
 
 ## Synchronization and storage
 
@@ -69,7 +142,7 @@ For an existing Worker (including a migration from an older list service), match
 
 Designed for Cloudflare's free plan. Four scheduled KV writes per day, normally one KV read per authorized request, plus initialization/retries. See [KV pricing](https://developers.cloudflare.com/kv/platform/pricing/) and [Workers limits](https://developers.cloudflare.com/workers/platform/limits/). Free quotas apply across the account; availability is not guaranteed if limits are exceeded. KV is eventually consistent, so updates may take time to propagate.
 
-The list password is a bearer secret, not account authentication. Anyone with the full URL can read the list. The listed Anisette services themselves are not protected by this Worker. Use HTTPS. Responses are not cacheable. Invocation observability is disabled by default because request URLs contain the password. Avoid logging or sharing full URLs, including live tails, browser history, and third-party proxy logs. Private values should exist only in your own Cloudflare runtime configuration.
+The list password is a bearer secret, not account authentication. Anyone with the full URL can read the list. The listed Anisette services themselves are not protected by this Worker. Use HTTPS. Responses are not cacheable. Invocation observability is disabled by the Wrangler configuration; dashboard-only deployments must turn it off manually because request URLs contain the password. Avoid logging or sharing full URLs, including live tails, browser history, and third-party proxy logs. Private values should exist only in your own Cloudflare runtime configuration.
 
 ## Troubleshooting
 
@@ -82,8 +155,8 @@ The list password is a bearer secret, not account authentication. Anyone with th
 | 503: Invalid CUSTOM_SERVERS configuration | Correct the JSON and entry fields, then deploy the runtime change. |
 | 503: Server list unavailable | Check the KV binding, quotas, and upstream availability. |
 | Variables disappear after code deployment | Confirm the correct Worker and active version, runtime Secret type, and `keep_vars = true`. Do not define private defaults in Wrangler. |
-| KV not created | Use supported Wrangler and permissions; check Bindings. |
-| List not updating | Inspect the Cron trigger and KV `upstream` value's timestamp. Check the scheduled execution status and upstream availability. |
+| KV not created / missing binding | For A–C, check Wrangler and permissions; for D, manually create and bind a namespace as ANISETTE_KV. |
+| List not updating | For dashboard-only deployments, ensure the Cron was added manually. Inspect the Cron trigger and KV `upstream` value's timestamp. Check the scheduled execution status and upstream availability. |
 | SideStore login fails | Test the actual Anisette server separately. A correct JSON list does not guarantee Apple authentication success. |
 
 ## Development
