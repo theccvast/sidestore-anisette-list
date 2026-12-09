@@ -75,9 +75,9 @@ No Git account, remote repository, terminal or local Node.js installation is req
 3. Under the Worker's compatibility settings, use a compatibility date of `2026-12-09` or later. Turn off persisted request/invocation logging under Observability, since URLs contain a password. Keep the workers.dev domain enabled or configure your own HTTPS domain.
 4. In the Cloudflare account's **Storage & databases → KV (Workers KV)**, create a namespace, for example `sidestore-anisette-list`. In the Worker, open **Bindings → Add binding → KV namespace** (in some dashboard layouts, Settings → Bindings). Set the variable/binding name to exactly `ANISETTE_KV`, select the namespace you just created, and save/deploy the change. The namespace display name is arbitrary; the binding name is not. Do not create any keys manually.
 5. In the Worker, open **Settings → Triggers → Cron Triggers** (or Trigger Events), add the custom schedule `0 */6 * * *`, and save. It runs at 00:00, 06:00, 12:00 and 18:00 UTC. New triggers can take time to propagate.
-6. Continue to [runtime configuration](#runtime-configuration). Verify that the new version, binding and secrets are active.
+6. Continue to [runtime configuration](#runtime-configuration). Verify that the new version, binding and runtime variables are active.
 
-For upgrades, copy the latest complete source into the same Worker's editor and deploy. Retain the existing KV namespace, binding, Cron, domain and secrets; check the configuration after deployment. Review release changes for any new configuration requirements. Do not connect Workers Builds to this manually managed Worker unless you intend to switch deployment methods.
+For upgrades, copy the latest complete source into the same Worker's editor and deploy. Retain the existing KV namespace, binding, Cron, domain and runtime variables; check the configuration after deployment. Review release changes for any new configuration requirements. Do not connect Workers Builds to this manually managed Worker unless you intend to switch deployment methods.
 
 ### Automatic KV provisioning (A–C)
 
@@ -89,18 +89,22 @@ binding = "ANISETTE_KV"
 id = "YOUR_KV_NAMESPACE_ID"
 ```
 
-Reuse an existing binding/namespace on future deployments. The dashboard can retain auto-provisioned IDs for Git deployments; CLI can write IDs back locally. If migrating an existing Worker, match its name and preserve its domain, existing runtime secrets and intended KV namespace. Disable any old synchronization workflow only after the new deployment is verified. A newly created Worker will not inherit an old domain.
+Reuse an existing binding/namespace on future deployments. The dashboard can retain auto-provisioned IDs for Git deployments; CLI can write IDs back locally. If migrating an existing Worker, match its name and preserve its domain, existing runtime variables and intended KV namespace. Disable any old synchronization workflow only after the new deployment is verified. A newly created Worker will not inherit an old domain.
 
 Official instructions: [Deploy buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), [KV setup](https://developers.cloudflare.com/kv/get-started/), [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/), [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/).
 
 ## Runtime configuration
 
-In the deployed Worker's **Settings → Variables and Secrets**, configure the following runtime secrets, then deploy the changes. Do not put real values into Git, source code, or build-time variables.
+In the deployed Worker's **Settings → Variables and Secrets**, configure the following runtime variables, then deploy the changes. Do not put real values into Git, source code, or build-time variables.
 
 | Name | Type | Required | Description |
 | --- | --- | --- | --- |
 | `PATH_SECRET` | Secret | For access | Your own nonempty, case-sensitive password. No imposed length restriction. |
-| `CUSTOM_SERVERS` | Secret | No | JSON object containing a `servers` array. Omit it or use an empty array to serve only official servers. |
+| `CUSTOM_SERVERS` | **JSON** | No | Editable JSON object containing a `servers` array. Omit it or use an empty array to serve only official servers. |
+
+Use JSON (not Secret) for `CUSTOM_SERVERS` so you can view and edit the existing list in the dashboard. This keeps the configuration out of Git but is not encrypted; authorized Cloudflare account users can read it. Do not include credentials or tokens in server addresses. If you intentionally need a write-only value, Secret containing JSON is also supported by the Worker. Text containing JSON is supported as well.
+
+If you previously created `CUSTOM_SERVERS` as a Secret, Cloudflare cannot reveal its saved value in the dashboard. Recover the original JSON from your own records, then replace the binding with a JSON variable of the same name (delete and recreate if the type cannot be edited). Deploy the change. The Worker code does not need to change.
 
 Example `CUSTOM_SERVERS` value (replace the example addresses; paste JSON without enclosing quotes):
 
@@ -125,7 +129,7 @@ Cloudflare limits each variable to 5 KB. A compact JSON value saves space. For e
 4. If using `CUSTOM_SERVERS`, check that your entries appear and exact-address duplicates are replaced. Do not share the resulting JSON or complete URL publicly.
 5. Enter the complete URL in SideStore's Anisette **server-list URL** configuration and refresh the list. This is not the URL of an individual Anisette authentication server.
 
-After a code upgrade, recheck the URL, original secrets and KV binding. After the next Cron execution, verify the `upstream` key's timestamp and scheduled execution status. A dry-run alone does not establish that the live deployment works.
+After a code upgrade, recheck the URL, original runtime variables and KV binding. After the next Cron execution, verify the `upstream` key's timestamp and scheduled execution status. A dry-run alone does not establish that the live deployment works.
 
 ## Synchronization and storage
 
@@ -154,14 +158,14 @@ The list password is a bearer secret, not account authentication. Anyone with th
 | 404 | Set and activate `PATH_SECRET`; use the exact case-sensitive URL with `/servers.json`. Unconfigured or wrong paths always return 404. |
 | 503: Invalid CUSTOM_SERVERS configuration | Correct the JSON and entry fields, then deploy the runtime change. |
 | 503: Server list unavailable | Check the KV binding, quotas, and upstream availability. |
-| Variables disappear after code deployment | Confirm the correct Worker and active version, runtime Secret type, and `keep_vars = true`. Do not define private defaults in Wrangler. |
+| Variables disappear after code deployment | Confirm the correct Worker and active version, runtime variable names/types, and `keep_vars = true`. Do not define private defaults in Wrangler. |
 | KV not created / missing binding | For A–C, check Wrangler and permissions; for D, manually create and bind a namespace as ANISETTE_KV. |
 | List not updating | For dashboard-only deployments, ensure the Cron was added manually. Inspect the Cron trigger and KV `upstream` value's timestamp. Check the scheduled execution status and upstream availability. |
 | SideStore login fails | Test the actual Anisette server separately. A correct JSON list does not guarantee Apple authentication success. |
 
 ## Development
 
-Node.js 22+. Run `npm install`, `npm test`, and `npx wrangler deploy --dry-run`. For local testing use `npm run dev`; put test secrets in an ignored `.dev.vars` file and never commit real values. Tests use mock upstream/KV and do not deploy a Worker. A dry run does not prove live Cloudflare deployment.
+Node.js 22+. Run `npm install`, `npm test`, and `npx wrangler deploy --dry-run`. For local testing use `npm run dev`; put local test variables in an ignored `.dev.vars` file and never commit real values. Tests use mock upstream/KV and do not deploy a Worker. A dry run does not prove live Cloudflare deployment.
 
 References: [Deploy buttons](https://developers.cloudflare.com/workers/platform/deploy-buttons/), [Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/), [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/).
 

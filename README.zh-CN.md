@@ -77,7 +77,7 @@ Wrangler 根据配置文件自动创建并绑定 KV、设置 Cron，可能将新
 5. 在 Worker 的 **Settings → Triggers → Cron Triggers**（部分界面称 Trigger Events）中添加自定义 Cron 表达式 `0 */6 * * *` 并保存。执行时间为 UTC 00:00、06:00、12:00、18:00（UTC+8：08:00、14:00、20:00、02:00）。新增定时任务可能需要一定传播时间。
 6. 继续[运行时配置](#运行时配置)，并检查代码版本、KV 绑定和变量是否已生效。
 
-后续升级只需将最新版完整源码替换到原 Worker 的编辑器并部署，继续使用原有 KV、绑定、Cron、域名和密钥。部署后复查配置，并留意新版是否新增配置要求。除非计划切换部署方式，否则不要为此 Worker 再连接 Workers Builds。
+后续升级只需将最新版完整源码替换到原 Worker 的编辑器并部署，继续使用原有 KV、绑定、Cron、域名和运行时变量。部署后复查配置，并留意新版是否新增配置要求。除非计划切换部署方式，否则不要为此 Worker 再连接 Workers Builds。
 
 ### 自动创建 KV（方式 A–C）
 
@@ -95,12 +95,16 @@ id = "YOUR_KV_NAMESPACE_ID"
 
 ## 运行时配置
 
-进入已部署 Worker 的 **Settings（设置）→ Variables and Secrets（变量和密钥）**，添加以下运行时密钥，然后部署生效。不要将真实值写入 Git、源码或构建环境变量。
+进入已部署 Worker 的 **Settings（设置）→ Variables and Secrets（变量和密钥）**，添加以下运行时变量，然后部署生效。不要将真实值写入 Git、源码或构建环境变量。
 
 | 名称 | 类型 | 是否必需 | 说明 |
 | --- | --- | --- | --- |
 | `PATH_SECRET` | Secret（密钥） | 访问时必需 | 自行设置的非空密码，区分大小写，无人为长度限制 |
-| `CUSTOM_SERVERS` | Secret（密钥） | 否 | 包含 `servers` 数组的 JSON；不设置或填空数组时仅返回官方列表 |
+| `CUSTOM_SERVERS` | **JSON** | 否 | 可查看、编辑的 JSON 对象，包含 `servers` 数组；不设置或填空数组时仅返回官方列表 |
+
+`CUSTOM_SERVERS` 请使用 JSON 类型，而非 Secret（密钥），便于以后直接查看和编辑已有列表。配置仅保存在自己的 Cloudflare 账户，不写入 Git，但 JSON 变量并非加密密钥，有账户权限的人员可以读取。请勿在服务器地址中包含密码或 Token。如果确实需要不可回读的配置，程序仍兼容包含 JSON 的 Secret，也兼容包含 JSON 的 Text 变量。
+
+如果之前已将 `CUSTOM_SERVERS` 设置为 Secret，Cloudflare 控制台不能回读其原值。请从自己的原始记录找回 JSON，再将同名变量改为 JSON 类型（若不支持直接修改类型，则删除后重新添加），并部署生效。不需要修改 Worker 源码。
 
 `CUSTOM_SERVERS` 示例（替换示例域名，直接粘贴 JSON，不额外添加引号）：
 
@@ -125,7 +129,7 @@ Cloudflare 单个变量限制为 5 KB，压缩 JSON 可以节省空间。假设�
 4. 如果配置了 `CUSTOM_SERVERS`，检查私人条目是否出现、同地址条目是否按规则覆盖。不要公开完整 URL 或响应内容。
 5. 将完整 URL 填入 SideStore 的 Anisette **服务器列表 URL** 配置并刷新列表，而不是填入单个认证服务器的地址栏。
 
-程序升级后复查原访问地址、密钥与 KV 绑定；下一次 Cron 执行后检查 KV 中 `upstream` 的更新时间及定时执行状态。仅通过 dry-run 不代表线上部署成功。
+程序升级后复查原访问地址、运行时变量与 KV 绑定；下一次 Cron 执行后检查 KV 中 `upstream` 的更新时间及定时执行状态。仅通过 dry-run 不代表线上部署成功。
 
 ## 同步与存储
 
@@ -154,7 +158,7 @@ Cloudflare 单个变量限制为 5 KB，压缩 JSON 可以节省空间。假设�
 | 返回 404 | 确认 PATH_SECRET 已保存并部署、大小写正确、完整路径包含 /servers.json；未设置密码或路径错误时属于正常行为 |
 | 503：Invalid CUSTOM_SERVERS configuration | 检查 JSON 与条目字段，修改变量并部署 |
 | 503：Server list unavailable | 检查 KV 绑定、额度、官方服务可达性 |
-| 重新部署后变量丢失 | 检查实际 Worker、运行时 Secret 类型、部署版本及 keep_vars = true；勿在 Wrangler 中设置私人默认值 |
+| 重新部署后变量丢失 | 检查实际 Worker、运行时变量名称及类型、部署版本及 keep_vars = true；勿在 Wrangler 中设置私人默认值 |
 | KV 未创建或缺少绑定 | A–C 检查 Wrangler 版本及部署权限；D 需手动创建并绑定 ANISETTE_KV |
 | 官方列表不更新 | 控制台粘贴部署需确认已手动添加 Cron，再检查执行状态及 KV 中 upstream 的更新时间 |
 | SideStore 登录失败 | 单独测试实际 Anisette 服务；列表正确不代表 Apple 认证成功 |
