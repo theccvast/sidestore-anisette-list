@@ -132,7 +132,7 @@ export default {
     catch { return response('Invalid CUSTOM_SERVERS configuration', 503); }
     try {
       const upstream = await getUpstream(env.ANISETTE_KV);
-      return response(JSON.stringify(merge(upstream, custom)), 200, true);
+      return response(JSON.stringify(merge(upstream, custom), null, 2), 200, true);
     } catch (error) {
       return response('Server list unavailable: ' + reason(error), 503);
     }
